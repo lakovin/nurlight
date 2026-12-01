@@ -89,6 +89,17 @@ TEXTS: dict[str, dict[str, str]] = {
         "This item is no longer available",
     ),
     "cart_cleared": _("Корзина очищена 🗑", "Себет тазаланды 🗑", "Cart cleared 🗑"),
+    "rec_together": _(
+        "💡 <b>С этим часто берут</b>, добавьте кнопкой ниже:",
+        "💡 <b>Мұнымен бірге жиі алады</b>, төмендегі түймемен қосыңыз:",
+        "💡 <b>Often ordered together</b>, add with a button below:",
+    ),
+    "rec_popular": _(
+        "💡 <b>Популярное у наших клиентов</b>, добавьте кнопкой ниже:",
+        "💡 <b>Клиенттеріміздің сүйікті тағамдары</b>, төмендегі түймемен қосыңыз:",
+        "💡 <b>Popular with our customers</b>, add with a button below:",
+    ),
+    "btn_recommend": _("➕ {name}, {price}", "➕ {name}, {price}", "➕ {name}, {price}"),
     "btn_checkout": _("✅ Оформить заказ", "✅ Тапсырыс беру", "✅ Place order"),
     "btn_clear": _("🗑 Очистить", "🗑 Тазалау", "🗑 Clear"),
 

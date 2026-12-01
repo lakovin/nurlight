@@ -11,6 +11,7 @@ from bot.i18n import localized, t
 from bot.keyboards.main_menu import CART_BUTTONS
 from bot.services.cart import get_cart_items
 from bot.services.catalog import get_product
+from bot.services.recommendations import recommend_for_cart
 
 router = Router()
 
@@ -31,20 +32,30 @@ def cart_text(items) -> str:
     return "\n".join(lines)
 
 
+async def render_cart(cart: dict, items) -> tuple[str, object]:
+    """Текст и кнопки корзины вместе с рекомендациями «С этим часто берут»."""
+    recommendation = await recommend_for_cart(cart)
+    text = cart_text(items)
+
+    if recommendation.products:
+        text += "\n\n" + t("rec_together" if recommendation.by_rules else "rec_popular")
+
+    return text, cart_keyboard(items, recommendation.products)
+
+
 @router.message(Command("cart"))
 @router.message(F.text.in_(CART_BUTTONS))
 async def show_cart(message: Message, state: FSMContext):
     data = await state.get_data()
-    items = await get_cart_items(data.get("cart", {}))
+    cart = data.get("cart", {})
+    items = await get_cart_items(cart)
 
     if not items:
         await message.answer(t("cart_empty"))
         return
 
-    await message.answer(
-        cart_text(items),
-        reply_markup=cart_keyboard(items),
-    )
+    text, keyboard = await render_cart(cart, items)
+    await message.answer(text, reply_markup=keyboard)
 
 
 @router.callback_query(CartCallback.filter(F.action == "show"))
@@ -53,16 +64,15 @@ async def show_cart_callback(
     state: FSMContext,
 ):
     data = await state.get_data()
-    items = await get_cart_items(data.get("cart", {}))
+    cart = data.get("cart", {})
+    items = await get_cart_items(cart)
 
     if not items:
         await callback.answer(t("cart_empty_alert"), show_alert=True)
         return
 
-    await callback.message.answer(
-        cart_text(items),
-        reply_markup=cart_keyboard(items),
-    )
+    text, keyboard = await render_cart(cart, items)
+    await callback.message.answer(text, reply_markup=keyboard)
     await callback.answer()
 
 
@@ -112,10 +122,8 @@ async def change_quantity(
         if not items:
             await callback.message.edit_text(t("cart_empty"))
         else:
-            await callback.message.edit_text(
-                cart_text(items),
-                reply_markup=cart_keyboard(items),
-            )
+            text, keyboard = await render_cart(cart, items)
+            await callback.message.edit_text(text, reply_markup=keyboard)
 
     else:
         product = await get_product(callback_data.id)
