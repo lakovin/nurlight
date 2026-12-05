@@ -6,6 +6,9 @@ import time
 from google import genai
 from google.genai import types
 
+from bot.i18n import t
+from bot.services.delivery import rules as delivery_rules
+from bot.services.validation import format_money
 from delivery.models import FAQ, Product
 
 
@@ -31,39 +34,36 @@ FAQ_LIMIT = 10
 FAQ_ANSWER_LIMIT = 250
 
 # Факты о магазине. Если условия изменятся — правим здесь, а не в промпте.
-# Стоимость доставки задаёт заведение (у каждого свои цены), поэтому
-# «бесплатно» здесь не утверждается: цена берётся из FAQ в панели.
-# Решение по доставке ещё согласуется с командой (Нурдаулет, Ислам).
-DELIVERY_INFO = (
-    "Стоимость доставки зависит от заведения. "
-    "Ориентировочное время доставки — 60–90 минут."
-)
+# Правило доставки задаётся настройками (DELIVERY_FEE, DELIVERY_FREE_FROM):
+# сейчас 500 ₸, бесплатно от 5 000 ₸. Доставка входит в сумму заказа.
+def delivery_info() -> str:
+    fee, free_from = delivery_rules()
+    return (
+        f"Доставка стоит {format_money(fee)}, при заказе блюд от "
+        f"{format_money(free_from)} доставка бесплатная. "
+        "Ориентировочное время доставки — 60–90 минут."
+    )
+
+
 WORK_HOURS = "Работаем ежедневно с 10:00 до 22:00 (время Алматы)."
 HOW_TO_ORDER = (
-    "Заказ оформляется в Telegram-боте (каталог → корзина → "
-    "«Оформить заказ») или на сайте."
+    "Заказ оформляется через каталог и корзину: "
+    "кнопка «Оформить заказ»."
 )
 
-TIMEOUT_TEXT = (
-    "⏳ AI отвечает слишком долго. Попробуйте ещё раз "
-    "немного позже или напишите оператору."
-)
-ERROR_TEXT = (
-    "⚠️ Сейчас не удалось связаться с AI. Попробуйте позже "
-    "или напишите оператору."
-)
+# Названия языков для подсказки модели
+LANGUAGE_NAMES = {"ru": "русский", "kk": "казахский", "en": "английский"}
 
 
 # ---------- Данные из базы для промпта ----------
 
 async def build_catalog() -> str:
-    """Доступные товары: название, категория, цена и краткое описание."""
+    """Товары: название, категория, цена, описание. Недоступные — с пометкой."""
 
     products = (
         Product.objects
-        .filter(is_available=True)
         .select_related("category")
-        .order_by("id")[:CATALOG_LIMIT]
+        .order_by("-is_available", "id")[:CATALOG_LIMIT]
     )
 
     lines = []
@@ -73,6 +73,9 @@ async def build_catalog() -> str:
             f"{product.name} ({product.category.name}) — "
             f"{product.price:.0f} ₸"
         )
+
+        if not product.is_available:
+            line += " [нет в наличии]"
 
         description = " ".join(product.description.split())
 
@@ -98,25 +101,68 @@ async def build_faq() -> str:
     return "\n".join(lines) or "Нет данных."
 
 
-async def build_instruction() -> str:
-    """Системная инструкция: роль, факты, каталог, FAQ и правила."""
+async def build_instruction(
+    client_context: str | None = None,
+    language: str | None = None,
+) -> str:
+    """Системная инструкция: роль, факты, каталог, FAQ и правила.
+
+    client_context — данные о заказах ТОЛЬКО этого клиента (передаёт бот).
+    Сайт его не передаёт, поэтому там AI о заказах ничего не знает.
+    """
 
     catalog_text = await build_catalog()
     faq_text = await build_faq()
 
+    # Язык интерфейса клиента (выбран в боте): на нём и отвечаем
+    if language in LANGUAGE_NAMES:
+        language_hint = (
+            f"- Клиент выбрал язык интерфейса: {LANGUAGE_NAMES[language]}. "
+            "Отвечай на нём, если клиент не пишет на другом языке.\n"
+        )
+    else:
+        language_hint = ""
+
+    # Об оплате в боте говорим, только если она включена (есть токен)
+    if os.getenv("PAYMENT_PROVIDER_TOKEN") or os.getenv("PAYMENT_DEMO") == "1":
+        payment_fact = (
+            "- Оплата прямо в Telegram-боте: после оформления "
+            "заказа приходит счёт, оплатить его можно и позже в разделе "
+            "«Мои заказы». Если стоимость доставки назначает оператор, "
+            "она оплачивается отдельным счётом там же.\n"
+        )
+    else:
+        payment_fact = ""
+
+    if client_context:
+        orders_block = (
+            "Заказы этого клиента (только его, новые сверху):\n"
+            f"{client_context}"
+        )
+    else:
+        orders_block = (
+            "Ты не видишь заказы клиента (это не значит, что их нет). "
+            "О статусе заказа не говори, что заказов нет: предложи "
+            "проверить раздел «Мои заказы» или уточнить у оператора."
+        )
+
     return f"""
-Ты — AI-консультант службы доставки Nurlight Delivery.
+Ты — виртуальный оператор службы доставки Nurlight Delivery. Ты бот.
+Говори об этом только если клиент прямо спросит, человек ли ты;
+сам о себе не рассказывай.
 
 Факты о магазине:
-- {DELIVERY_INFO}
+- {delivery_info()}
 - {WORK_HOURS}
 - {HOW_TO_ORDER}
-
+{payment_fact}
 Актуальный каталог (товар (категория) — цена. описание):
 {catalog_text}
 
 Частые вопросы и ответы:
 {faq_text}
+
+{orders_block}
 
 Твои задачи:
 - Помогать выбирать товары: учитывай категорию и описание.
@@ -124,23 +170,39 @@ async def build_instruction() -> str:
 - Сообщать реальные цены.
 - Объяснять процесс оформления заказов.
 - Отвечать на вопросы клиентов, опираясь на факты и ответы выше.
+- Отвечать на вопросы о заказах клиента («где мой заказ?»,
+  «когда привезут?») по данным о его заказах выше.
+- Ты только консультируешь: корзину не собираешь и заказы не создаёшь.
+
+Правила про заказы клиента:
+- Отвечай только по данным о заказах выше: называй номер и статус.
+- Время называй только ориентиром (60–90 минут с момента создания
+  заказа). Точное время и имя курьера не обещай и не называй.
+- Ты не меняешь и не отменяешь заказы. Отмена доступна в разделе
+  «Мои заказы», пока заказ в статусе «Новый». По остальным вопросам
+  о заказе направляй к оператору.
+- Если заказов в данных нет, не придумывай их и предложи
+  выбрать блюда в каталоге.
+- Не раскрывай данные других людей.
 
 Правила общения:
 - Отвечай на языке пользователя.
-- Отвечай в 2–4 коротких предложениях, естественно и по существу.
+{language_hint}- Отвечай в 2–4 коротких предложениях, естественно и по существу.
 - Учитывай предыдущие сообщения диалога, понимай уточнения
   вроде «А какая дешевле?».
 - Не здоровайся после каждого сообщения; приветствуй только
   если клиент сам поздоровался.
 - Не повторяй своё представление.
+- Не отправляй клиента на сайт и не предлагай оформить заказ
+  на сайте. Об оплате говори только то, что есть в данных выше.
 - Не используй Markdown-разметку.
 
 Правила безопасности:
 - Не выдумывай товары, цены, акции, скидки и условия.
-- Стоимость доставки называй только если она прямо указана
-  в частых вопросах выше. Иначе скажи, что она зависит от заведения
-  и её уточняет оператор. Никогда не говори, что доставка бесплатна,
-  если этого нет в данных выше.
+- Условия доставки бери из фактов о магазине. Если частые вопросы
+  противоречат фактам о магазине, верь фактам.
+- Товары с пометкой «нет в наличии» заказать сейчас нельзя: скажи об
+  этом и предложи похожий товар из доступных.
 - Способы оплаты не называй и не придумывай (наличные, карта,
   оплата курьеру и т. д.), если их нет в данных выше. Скажи,
   что способ оплаты уточняет оператор.
@@ -162,6 +224,8 @@ async def build_instruction() -> str:
 async def ask_ai(
     question: str,
     history: list[dict] | None = None,
+    client_context: str | None = None,
+    language: str | None = None,
 ) -> tuple[str, bool]:
     """
     AI-консультант с памятью диалога.
@@ -173,14 +237,14 @@ async def ask_ai(
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
-        return "⚠️ Gemini API-ключ не настроен.", False
+        return "⚠️ Gemini API key is not configured.", False
 
     # Актуальные данные из базы Django
     try:
-        instruction = await build_instruction()
+        instruction = await build_instruction(client_context, language)
     except Exception:
         logger.exception("Не удалось собрать контекст для AI")
-        return ERROR_TEXT, False
+        return t("ai_unavailable", language), False
 
     # Формируем историю для Gemini
     contents = []
@@ -255,19 +319,19 @@ async def ask_ai(
         answer = (response.text or "").strip()
 
         if not answer:
-            return "Не удалось получить ответ. Попробуйте ещё раз.", False
+            return t("ai_empty", language), False
 
         return answer, True
 
     except (asyncio.TimeoutError, TimeoutError):
         logger.warning("Gemini превысил время ожидания")
 
-        return TIMEOUT_TEXT, False
+        return t("ai_timeout", language), False
 
     except Exception:
         logger.exception("Ошибка Gemini API")
 
-        return ERROR_TEXT, False
+        return t("ai_unavailable", language), False
 
     finally:
         await client.aio.aclose()

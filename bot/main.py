@@ -18,8 +18,11 @@ from bot.handlers import (  # noqa: E402
     faq,
     my_orders,
     order,
+    payment,
     start,
 )
+from bot import middlewares  # noqa: E402
+from bot.services import notifications  # noqa: E402
 
 
 async def main():
@@ -41,6 +44,9 @@ async def main():
 
     dp = Dispatcher()
 
+    # Язык клиента определяется для каждого сообщения и нажатия кнопки
+    middlewares.register(dp)
+
     # AI-обработчик ставим последним
     dp.include_routers(
         order.router,
@@ -49,10 +55,17 @@ async def main():
         start.router,
         catalog.router,
         cart.router,
+        payment.router,
         ai_agent.router,
     )
 
-    await dp.start_polling(bot)
+    # Фоновая проверка статусов заказов: пишет клиентам об изменениях
+    notifier = asyncio.create_task(notifications.run(bot))
+
+    try:
+        await dp.start_polling(bot)
+    finally:
+        notifier.cancel()
 
 
 if __name__ == "__main__":

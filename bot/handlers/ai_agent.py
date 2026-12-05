@@ -6,14 +6,13 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
-from bot.keyboards.main_menu import (
-    AI_BUTTON,
-    main_menu,
-)
+from bot.i18n import current_lang, t
+from bot.keyboards.main_menu import AI_BUTTONS, main_menu
 from bot.services.ai_agent import (
     MAX_HISTORY_MESSAGES,
     ask_ai,
 )
+from bot.services.my_orders import get_orders_context
 
 
 router = Router()
@@ -23,7 +22,7 @@ logger = logging.getLogger(__name__)
 # ---------- Запуск AI-помощника ----------
 
 @router.message(Command("ai"))
-@router.message(F.text == AI_BUTTON)
+@router.message(F.text.in_(AI_BUTTONS))
 async def start_ai(
     message: Message,
     state: FSMContext,
@@ -35,14 +34,7 @@ async def start_ai(
         ai_history=[],
     )
 
-    await message.answer(
-        "🤖 <b>AI-помощник Nurlight</b>\n\n"
-        "Привет! 👋 Я помогу выбрать товары, "
-        "подскажу цены и отвечу на вопросы.\n\n"
-        "Просто напиши, что тебя интересует!\n\n"
-        "🧹 /clear — начать новый разговор\n"
-        "❌ /exit — завершить диалог"
-    )
+    await message.answer(t("ai_welcome"))
 
 
 # ---------- Очистка памяти AI ----------
@@ -58,10 +50,7 @@ async def clear_ai_memory(
         ai_history=[],
     )
 
-    await message.answer(
-        "🧹 <b>Память AI очищена!</b>\n\n"
-        "Можем начать разговор заново."
-    )
+    await message.answer(t("ai_cleared"))
 
 
 # ---------- Выход из AI ----------
@@ -79,9 +68,8 @@ async def stop_ai(
     )
 
     await message.answer(
-        "✅ AI-диалог завершён.\n"
-        "Можешь пользоваться обычным меню.",
-        reply_markup=main_menu,
+        t("ai_exit"),
+        reply_markup=main_menu(),
     )
 
 
@@ -111,10 +99,22 @@ async def ai_chat(
     )
 
     try:
+        # Заказы этого клиента, чтобы AI мог ответить «где мой заказ?».
+        # Если не получилось загрузить — AI ответит без них.
+        try:
+            orders_context = await get_orders_context(
+                message.from_user.id
+            )
+        except Exception:
+            logger.exception("Не удалось загрузить заказы для AI")
+            orders_context = None
+
         # Запрос к Gemini с памятью диалога
         answer, success = await ask_ai(
             question=message.text,
             history=history,
+            client_context=orders_context,
+            language=current_lang.get(),
         )
 
         # Сохраняем только успешные ответы
@@ -147,7 +147,4 @@ async def ai_chat(
             "Ошибка AI-помощника Nurlight"
         )
 
-        await message.answer(
-            "⚠️ Произошла ошибка AI.\n"
-            "Пожалуйста, попробуйте позже."
-        )
+        await message.answer(t("ai_error"))
