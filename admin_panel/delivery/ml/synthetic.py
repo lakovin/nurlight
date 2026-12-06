@@ -1,26 +1,19 @@
-"""Синтетический датасет заказов для модели рекомендаций и проверка её точности.
+"""Синтетический датасет заказов для модели рекомендаций.
 
 Настоящих заказов пока мало, поэтому для обучения и демонстрации генерируем
 заказы по меню Nurlight с правдоподобными привычками клиентов (к пепперони
-чаще берут колу, к Цезарю — морс и т. д.). Данные искусственные: на защите
-так и говорим.
+чаще берут колу, к Цезарю — морс и т. д.). Модели эти привычки не сообщаются:
+она должна найти их сама. Данные искусственные — на защите так и говорим.
 
-Запуск из корня репозитория:
-    python -X utf8 -m bot.recommendations_dataset generate   # создать CSV
-    python -X utf8 -m bot.recommendations_dataset evaluate   # обучить и оценить
+Готовый файл: data/orders_synthetic.csv (1000 заказов, «order_id;product», открывается в Excel).
+Создать заново (из папки admin_panel):  python -X utf8 -m delivery.ml.synthetic
+Обучить на нём:                         python manage.py train_recommender --synthetic
 
-Чтобы бот учился и на этом датасете, в .env: RECOMMENDER_DATASET=bot/data/orders_synthetic.csv
+В базу эти заказы не записываются.
 """
 import csv
 import random
-import sys
 from pathlib import Path
-
-from bot.services.db import setup_django
-
-setup_django()
-
-from bot.services.recommendations import LIMIT, recommend_ids, train  # noqa: E402
 
 DATASET = Path(__file__).resolve().parent / "data" / "orders_synthetic.csv"
 ORDERS = 1000
@@ -129,64 +122,5 @@ def generate(path: Path = DATASET, orders: int = ORDERS, seed: int = SEED) -> No
     print(f"Готово: {orders} заказов → {path}")
 
 
-def read(path: Path = DATASET) -> list[set[str]]:
-    orders: dict[str, set[str]] = {}
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        for row in csv.DictReader(handle, delimiter=";"):
-            orders.setdefault(row["order_id"], set()).add(row["product"])
-    return list(orders.values())
-
-
-def hit_rate(model, test: list[set[str]], use_rules: bool) -> float:
-    """Прячем одно блюдо из заказа и смотрим, угадает ли модель его в LIMIT подсказках."""
-    hits = total = 0
-
-    for basket in test:
-        if len(basket) < 2:
-            continue
-        for hidden in sorted(basket):
-            rest = basket - {hidden}
-            if use_rules:
-                guess, _ = recommend_ids(model, rest, MENU)
-            else:  # базовая линия: просто самые популярные блюда
-                guess = [b for b, _ in model.popularity.most_common() if b not in rest][:LIMIT]
-            hits += hidden in guess
-            total += 1
-
-    return hits / total if total else 0.0
-
-
-def evaluate(path: Path = DATASET) -> None:
-    baskets = read(path)
-    random.Random(SEED).shuffle(baskets)
-    split = int(len(baskets) * 0.8)
-    train_set, test_set = baskets[:split], baskets[split:]
-    model = train(train_set)
-
-    rules = sorted(
-        (rule for found in model.rules.values() for rule in found),
-        key=lambda rule: (-rule.confidence, -rule.lift),
-    )
-    print(f"Заказов: {len(baskets)} (обучение {len(train_set)}, проверка {len(test_set)})")
-    print(f"Найдено правил: {len(rules)}. Лучшие:")
-    for rule in rules[:10]:
-        print(
-            f"  {rule.antecedent} → {rule.consequent}: вместе {rule.support} раз, "
-            f"confidence {rule.confidence:.0%}, lift {rule.lift:.2f}"
-        )
-
-    ours = hit_rate(model, test_set, use_rules=True)
-    baseline = hit_rate(model, test_set, use_rules=False)
-    print(f"\nТочность на проверочных заказах (угадано спрятанное блюдо из {LIMIT} подсказок):")
-    print(f"  ассоциативные правила: {ours:.1%}")
-    print(f"  просто популярные блюда: {baseline:.1%}")
-
-
 if __name__ == "__main__":
-    command = sys.argv[1] if len(sys.argv) > 1 else "evaluate"
-    if command == "generate":
-        generate()
-    elif command == "evaluate":
-        evaluate()
-    else:
-        sys.exit("Команды: generate, evaluate")
+    generate()

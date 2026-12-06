@@ -14,3 +14,6 @@ staticfiles/
 deploy/public.env
 .neon
 .env.local
+
+# Обученные ML-модели: создаются командами train_*
+admin_panel/delivery/ml/artifacts/

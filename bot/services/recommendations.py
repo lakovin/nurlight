@@ -1,218 +1,114 @@
-"""Рекомендации «С этим часто берут»: ассоциативные правила по истории заказов.
+"""Рекомендации «С этим часто берут» в боте.
 
-Это метод машинного обучения без учителя (анализ рыночной корзины, market basket
-analysis). Модель учится на заказах из базы: каждый заказ — набор блюд.
+Модель обучает панель: python manage.py train_recommender (admin_panel/delivery/ml/recommender.py).
+Бот только читает готовый файл модели и перечитывает его, когда файл обновился,
+поэтому после переобучения перезапускать бота не нужно.
 
-Для каждой пары блюд A и B считаем:
-- support — в скольких заказах A и B встретились вместе;
-- confidence = P(B | A) — какая доля заказов с A содержит и B;
-- lift = confidence / P(B) — во сколько раз B берут с A чаще, чем в среднем.
-
-Правило A → B используется, если support >= MIN_SUPPORT и lift > 1.
-Клиенту предлагаются блюда из правил с наибольшим confidence по его корзине.
-Если правил нет (мало заказов), предлагаются популярные блюда, но с другой подписью.
-
-Модель обучается заново не чаще раза в CACHE_SECONDS, отдельной таблицы не нужно.
-Пока настоящих заказов мало, можно добавить синтетический датасет (CSV «order_id;product», UTF-8 с BOM):
-в .env RECOMMENDER_DATASET=bot/data/orders_synthetic.csv (генератор: bot/recommendations_dataset.py).
-Посмотреть правила: python -X utf8 -m bot.recommendations_report
+Если файла модели нет, бот строит запасной вариант по заказам из базы (популярные блюда)
+и пишет в лог, что модель нужно обучить.
 """
-import asyncio
-import csv
 import logging
-import os
 import time
-from collections import Counter, defaultdict
-from dataclasses import dataclass, field
-from itertools import permutations
-from pathlib import Path
+from dataclasses import dataclass
 
 from asgiref.sync import sync_to_async
 
-from delivery.models import Order, OrderItem, Product
+from delivery.ml import recommender as ml
+from delivery.models import Product
 
 logger = logging.getLogger(__name__)
 
-MIN_SUPPORT = 2  # пара должна встретиться хотя бы в двух заказах
-MIN_LIFT = 1.0  # и чаще, чем случайно
-MAX_ORDERS = 2000  # обучаемся на последних заказах
-CACHE_SECONDS = 600
-LIMIT = 2  # сколько блюд предлагать
-
-
-@dataclass(frozen=True)
-class Rule:
-    antecedent: int  # A: блюдо в корзине
-    consequent: int  # B: что предложить
-    support: int
-    confidence: float
-    lift: float
-
-
-@dataclass
-class Model:
-    rules: dict[int, list[Rule]] = field(default_factory=dict)  # A → правила, лучшие первыми
-    popularity: Counter = field(default_factory=Counter)  # блюдо → число заказов с ним
-    orders: int = 0
+LIVE_FALLBACK_SECONDS = 600  # как часто пересчитывать запасной вариант без файла модели
 
 
 @dataclass(frozen=True)
 class Recommendation:
     products: list[Product]
-    by_rules: bool  # True — «с этим часто берут», False — просто популярное
+    by_rules: bool  # True — «с этим часто берут», False — популярное (fallback)
 
 
-def train(baskets: list[set[int]]) -> Model:
-    """Обучение: правила A → B по наборам блюд в заказах."""
-    baskets = [basket for basket in baskets if basket]
-    total = len(baskets)
-    item_count: Counter = Counter()
-    pair_count: Counter = Counter()
-
-    for basket in baskets:
-        item_count.update(basket)
-        pair_count.update(permutations(sorted(basket), 2))  # и (A, B), и (B, A)
-
-    rules: dict[int, list[Rule]] = defaultdict(list)
-
-    for (a, b), together in pair_count.items():
-        if together < MIN_SUPPORT:
-            continue
-
-        confidence = together / item_count[a]
-        lift = confidence / (item_count[b] / total)
-
-        if lift > MIN_LIFT:
-            rules[a].append(Rule(a, b, together, confidence, lift))
-
-    for found in rules.values():
-        found.sort(key=lambda rule: (-rule.confidence, -rule.lift, rule.consequent))
-
-    return Model(dict(rules), item_count, total)
+_model: ml.Model | None = None
+_source: float | None = None  # время изменения файла, из которого загружена модель; None — без файла
+_checked: float | None = None  # последний файл, который уже пробовали прочитать
+_live_until = 0.0
 
 
-def recommend_ids(
-    model: Model,
-    cart_ids: set[int],
-    available: dict[int, int],
-    limit: int = LIMIT,
-) -> tuple[list[int], bool]:
-    """Что предложить к корзине. available: id доступного блюда → id категории.
-
-    Возвращает (id блюд, по правилам ли они найдены).
-    """
-    scores: dict[int, tuple[float, float]] = {}
-
-    for a in cart_ids:
-        for rule in model.rules.get(a, []):
-            b = rule.consequent
-
-            if b in cart_ids or b not in available:
-                continue
-
-            scores[b] = max(scores.get(b, (0.0, 0.0)), (rule.confidence, rule.lift))
-
-    if scores:
-        best = sorted(scores, key=lambda b: (-scores[b][0], -scores[b][1], b))
-        return best[:limit], True
-
-    # Правил нет: популярные блюда, сначала из категорий, которых нет в корзине
-    # (к пицце логичнее предложить напиток, чем ещё одну пиццу)
-    cart_categories = {available[a] for a in cart_ids if a in available}
-    candidates = [
-        b for b in model.popularity
-        if b not in cart_ids and b in available
-    ]
-    candidates.sort(key=lambda b: (available[b] in cart_categories, -model.popularity[b], b))
-    return candidates[:limit], False
-
-
-# ---------- Данные из базы ----------
-
-def load_baskets() -> list[set[int]]:
-    order_ids = list(
-        Order.objects
-        .exclude(status=Order.Status.CANCELLED)
-        .order_by("-id")
-        .values_list("id", flat=True)[:MAX_ORDERS]
-    )
-    baskets: dict[int, set[int]] = defaultdict(set)
-
-    for order_id, product_id in OrderItem.objects.filter(
-        order_id__in=order_ids
-    ).values_list("order_id", "product_id"):
-        baskets[order_id].add(product_id)
-
-    return list(baskets.values()) + load_dataset()
-
-
-def load_dataset() -> list[set[int]]:
-    """Заказы из CSV (RECOMMENDER_DATASET). Блюда ищутся по названию; неизвестные пропускаются."""
-    path = os.getenv("RECOMMENDER_DATASET", "").strip()
-
-    if not path:
-        return []
-
-    file = Path(path)
-    if not file.is_absolute():
-        file = Path(__file__).resolve().parents[2] / file  # от корня репозитория
-
-    ids = {name: pk for pk, name in Product.objects.values_list("pk", "name")}
-    orders: dict[str, set[int]] = defaultdict(set)
-
+def _artifact_mtime() -> float | None:
     try:
-        with file.open(encoding="utf-8-sig", newline="") as handle:  # файл в формате Excel
-            for row in csv.DictReader(handle, delimiter=";"):
-                if row.get("product") in ids:
-                    orders[row["order_id"]].add(ids[row["product"]])
+        return ml.ARTIFACT.stat().st_mtime
     except OSError:
-        logger.exception("Не удалось прочитать датасет рекомендаций %s", file)
-        return []
-
-    return list(orders.values())
+        return None
 
 
-_model: Model | None = None
-_trained_at = 0.0
-_lock = asyncio.Lock()
+def _live_model() -> ml.Model:
+    """Без файла модели: обучение «на лету» по базе (обычно получится fallback)."""
+    return ml.train(ml.load_baskets(), ml.product_categories())
 
 
-async def get_model() -> Model:
-    """Модель из кэша; раз в CACHE_SECONDS обучается заново."""
-    global _model, _trained_at
+async def get_model() -> ml.Model:
+    global _model, _source, _checked, _live_until
 
-    async with _lock:
-        if _model is None or time.monotonic() - _trained_at > CACHE_SECONDS:
-            _model = train(await sync_to_async(load_baskets)())
-            _trained_at = time.monotonic()
+    mtime = _artifact_mtime()
 
+    if mtime is not None and mtime == _source:
         return _model
+
+    if mtime is not None and mtime != _checked:
+        _checked = mtime
+        loaded = await sync_to_async(ml.load)(ml.ARTIFACT)
+
+        if loaded is not None:
+            _model, _source = loaded, mtime
+            logger.info("Модель рекомендаций загружена: %s, правил %s, корзин %s",
+                        loaded.mode, loaded.rule_count, loaded.orders)
+            return _model
+
+        logger.warning("Файл модели рекомендаций испорчен, нужен train_recommender")
+
+    # Файла нет или он испорчен: запасной вариант по базе, пересчёт раз в LIVE_FALLBACK_SECONDS
+    if _model is None or _source is not None or time.monotonic() > _live_until:
+        if _model is None or _source is not None:
+            logger.warning("Нет модели рекомендаций: запустите python manage.py train_recommender")
+        _model = await sync_to_async(_live_model)()
+        _source = None
+        _live_until = time.monotonic() + LIVE_FALLBACK_SECONDS
+
+    return _model
 
 
 def reset_model() -> None:
     """Сбросить кэш (для тестов)."""
-    global _model
-    _model = None
+    global _model, _source, _checked, _live_until
+    _model = _source = _checked = None
+    _live_until = 0.0
 
 
-async def recommend_for_cart(cart: dict) -> Recommendation:
-    """Рекомендации к корзине {id: количество}. Ошибка не мешает корзине: тогда пусто."""
+async def get_recommendations(product_ids, limit: int = ml.TOP_K, where: str = "cart") -> Recommendation:
+    """До limit доступных блюд к корзине. Ошибка не мешает корзине: тогда пусто."""
+    cart = {int(pk) for pk in product_ids}
+
+    if not cart:
+        return Recommendation([], False)
+
     try:
         model = await get_model()
-        available = {
-            pk: category
-            async for pk, category in Product.objects.filter(
-                is_available=True
-            ).values_list("pk", "category_id")
+        known = set(model.popularity) | {
+            rule.consequent for found in model.rules.values() for rule in found
         }
-        ids, by_rules = recommend_ids(model, {int(pk) for pk in cart}, available)
-
-        if not ids:
-            return Recommendation([], False)
-
-        products = {p.pk: p async for p in Product.objects.filter(pk__in=ids)}
-        return Recommendation([products[pk] for pk in ids if pk in products], by_rules)
-
+        available = {
+            product.pk: product
+            async for product in Product.objects.filter(pk__in=known - cart, is_available=True)
+        }
+        ids, by_rules = ml.recommend(model, cart, set(available), limit)
     except Exception:
         logger.exception("Не удалось подобрать рекомендации")
         return Recommendation([], False)
+
+    if ids:
+        # Для CTR: показы и клики (bot/handlers/cart.py). Без данных клиента
+        logger.info(
+            "event=rec_show where=%s mode=%s cart=%s shown=%s",
+            where, "rules" if by_rules else "fallback", sorted(cart), ids,
+        )
+
+    return Recommendation([available[pk] for pk in ids], by_rules)
