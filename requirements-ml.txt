@@ -1,0 +1,1 @@
+scikit-learn>=1.5  # только для обучения прогноза: python manage.py train_forecast

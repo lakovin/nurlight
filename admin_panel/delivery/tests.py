@@ -336,3 +336,54 @@ class LanguageTests(DeliveryTestCase):
         self.switch("en")
         response = self.client.get(reverse("admin:delivery_order_statistics"))
         self.assertContains(response, "Average order")
+
+
+class ForecastTests(DeliveryTestCase):
+    """Прогноз потока заказов (delivery/ml/forecast.py) и его блок в статистике."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        from .ml import forecast
+
+        self.ml = forecast
+        self.path = Path(tempfile.mkdtemp()) / "forecast.json"
+        # 1 заказ в час в обычный день, пик 3 в 19:00; в праздник всё вдвое больше
+        day = [1.0] * 24
+        day[19] = 3.0
+        self.table = [[day] * 7, [[v * 2 for v in day]] * 7]
+
+    def test_forecast_days_totals_and_holiday(self):
+        from datetime import date
+
+        days = self.ml.forecast(self.table, date(2026, 12, 15), days=2)
+        self.assertEqual([d["total"] for d in days], [26, 52])  # 16 декабря — праздник
+        self.assertEqual([d["holiday"] for d in days], [False, True])
+        self.assertEqual(days[0]["peak_hour"], 19)
+
+    def test_collect_forecast_without_model(self):
+        from .statistics import collect_forecast
+
+        self.assertIsNone(collect_forecast(self.path))
+
+    def test_statistics_page_shows_forecast(self):
+        from unittest import mock
+
+        self.ml.save(self.table, {"days": 183, "metrics": {"model": {"mae_day": 4.5}, "baseline": {"mae_day": 6.9}}}, self.path)
+        self.client.force_login(self.make_staff("manager", MANAGER))
+        with mock.patch.object(self.ml, "ARTIFACT", self.path):
+            response = self.client.get(reverse("admin:delivery_order_statistics"))
+        self.assertContains(response, "Прогноз заказов на 7 дней")
+        self.assertContains(response, "19:00")
+        self.assertContains(response, "±6,9")
+
+    def test_model_beats_last_week_baseline(self):
+        try:
+            import sklearn  # noqa: F401
+        except ImportError:
+            self.skipTest("нет scikit-learn (requirements-ml.txt)")
+        rows = self.ml.full_grid(self.ml.load_csv(self.ml.DATASET))
+        metrics = self.ml.evaluate(rows)
+        self.assertLess(metrics["model"]["mae_day"], metrics["baseline"]["mae_day"])
+        self.assertEqual(metrics["test_days"], self.ml.TEST_DAYS)

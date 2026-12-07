@@ -9,6 +9,7 @@ from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from .ml import forecast as forecast_ml
 from .models import Courier, Order, OrderItem
 
 PERIODS = {
@@ -104,6 +105,18 @@ def collect_statistics(days: int | None) -> dict:
     }
 
 
+def collect_forecast(path=None) -> dict | None:
+    """Прогноз заказов на 7 дней с завтрашнего дня; None — модель не обучена."""
+    model = forecast_ml.load(path or forecast_ml.ARTIFACT)
+    if model is None:
+        return None
+    days = forecast_ml.forecast(model["table"], timezone.localdate() + timedelta(days=1))
+    top = max((d["total"] for d in days), default=0)
+    for d in days:
+        d["height"] = round(d["total"] * 100 / top) if top else 0
+    return {"days": days, "info": model["info"]}
+
+
 def statistics_view(admin_site):
     def view(request):
         if not request.user.has_perm("delivery.view_statistics"):
@@ -119,6 +132,7 @@ def statistics_view(admin_site):
             "period_label": label,
             "periods": [(key, value[0]) for key, value in PERIODS.items()],
             "stats": collect_statistics(days),
+            "forecast": collect_forecast(),
             "opts": Order._meta,
         }
         return TemplateResponse(request, "admin/delivery/statistics.html", context)
