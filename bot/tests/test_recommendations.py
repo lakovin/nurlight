@@ -266,9 +266,10 @@ class ClickTests(RecommendationCase):
         # кола есть не во всех заказах, иначе lift = 1 и правила не будет
         await self.train_from_csv([["Маргарита", "Кола"]] * 40 + [["Большая"]] * 10)
 
-    async def press(self, state, action, product, where):
+    async def press(self, state, action, product, where, card=0):
         callback = AsyncMock()
-        await change_quantity(callback, CartCallback(action=action, id=product.pk, where=where), state)
+        data = CartCallback(action=action, id=product.pk, where=where, card=card)
+        await change_quantity(callback, data, state)
         return callback
 
     async def test_click_in_cart_adds_and_redraws(self):
@@ -283,21 +284,36 @@ class ClickTests(RecommendationCase):
         self.assertIn("Итого: 3500 ₸", text)
         self.assertIn("event=rec_click", logs.output[0])
 
-    async def test_first_add_on_card_suggests_once(self):
+    async def test_card_shows_suggestions_without_extra_message(self):
         state = FakeState({})
 
-        first = await self.press(state, "add", self.pizza, "card")
-        text = first.message.answer.call_args.args[0]
-        self.assertIn("В корзине: 1 шт. на 2 900 ₸", text)
-        self.assertIn("С этим часто берут", text)
-        self.assertIn("• Кола", text)
-
-        second = await self.press(state, "add", self.pizza, "card")
-        second.message.answer.assert_not_called()  # не присылаем на каждое ➕
-
-    async def test_click_in_suggestion_message_updates_it(self):
-        state = FakeState({str(self.pizza.pk): 1})
-        callback = await self.press(state, "rec", self.cola, "rec")
+        callback = await self.press(state, "add", self.pizza, "card")
+        callback.message.answer.assert_not_called()  # отдельного сообщения нет
         text = callback.message.edit_text.call_args.args[0]
-        self.assertIn("В корзине: 2 шт. на 3 500 ₸", text)
+        keyboard = callback.message.edit_text.call_args.kwargs["reply_markup"]
+        self.assertIn("<b>Маргарита</b>", text)  # та же карточка
+        self.assertIn("С этим часто берут", text)
+        self.assertIn("• Кола: 600 ₸", text)
+        buttons = [b.text for row in keyboard.inline_keyboard for b in row]
+        self.assertIn("1 шт", buttons)
+        self.assertIn("➕ Кола", buttons)
+
+    async def test_card_without_item_has_no_suggestions(self):
+        state = FakeState({str(self.pizza.pk): 1})
+        callback = await self.press(state, "minus", self.pizza, "card")
+        text = callback.message.edit_text.call_args.args[0]
+        self.assertNotIn("💡", text)  # блюда в корзине больше нет
+
+    async def test_click_in_card_keeps_card_open(self):
+        state = FakeState({str(self.pizza.pk): 1})
+
+        with self.assertLogs("bot.handlers.cart", "INFO") as logs:
+            callback = await self.press(state, "rec", self.cola, "card", card=self.pizza.pk)
+
+        self.assertEqual(state.data["cart"], {str(self.pizza.pk): 1, str(self.cola.pk): 1})
+        text = callback.message.edit_text.call_args.args[0]
+        keyboard = callback.message.edit_text.call_args.kwargs["reply_markup"]
+        self.assertIn("<b>Маргарита</b>", text)
         self.assertNotIn("• Кола", text)  # кола уже в корзине
+        self.assertIn("1 шт", [b.text for row in keyboard.inline_keyboard for b in row])  # количество пиццы
+        self.assertIn("event=rec_click where=card", logs.output[0])

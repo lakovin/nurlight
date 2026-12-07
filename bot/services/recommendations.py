@@ -7,12 +7,15 @@
 Если файла модели нет, бот строит запасной вариант по заказам из базы (популярные блюда)
 и пишет в лог, что модель нужно обучить.
 """
+import html
 import logging
 import time
 from dataclasses import dataclass
 
 from asgiref.sync import sync_to_async
 
+from bot.i18n import localized, t
+from bot.services.validation import format_money
 from delivery.ml import recommender as ml
 from delivery.models import Product
 
@@ -112,3 +115,15 @@ async def get_recommendations(product_ids, limit: int = ml.TOP_K, where: str = "
         )
 
     return Recommendation([available[pk] for pk in ids], by_rules)
+
+
+def recommendation_text(recommendation: Recommendation) -> str:
+    """Блок «С этим часто берут»: заголовок и блюда с ценами (для корзины и карточки)."""
+    lines = [t("rec_together" if recommendation.by_rules else "rec_popular")]
+    for product in recommendation.products:
+        lines.append(t(
+            "rec_line",
+            name=html.escape(localized(product, "name")),
+            price=format_money(product.price),
+        ))
+    return "\n".join(lines)

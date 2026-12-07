@@ -100,11 +100,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "💡 <b>Popular with our customers:</b>",
     ),
     "rec_line": _("• {name}: {price}", "• {name}: {price}", "• {name}: {price}"),
-    "rec_cart_summary": _(
-        "🛒 В корзине: {count} шт. на {total}",
-        "🛒 Себетте: {count} дана, {total}",
-        "🛒 In your cart: {count} pcs for {total}",
-    ),
     "btn_recommend": _("➕ {name}", "➕ {name}", "➕ {name}"),
     "btn_checkout": _("✅ Оформить заказ", "✅ Тапсырыс беру", "✅ Place order"),
     "btn_clear": _("🗑 Очистить", "🗑 Тазалау", "🗑 Clear"),

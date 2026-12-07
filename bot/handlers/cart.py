@@ -4,16 +4,16 @@ import logging
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, Message
 
-from bot.keyboards.cart import CartCallback, cart_keyboard, recommendation_keyboard
-from bot.keyboards.catalog import product_keyboard
+from bot.keyboards.cart import CartCallback, cart_keyboard
 from bot.i18n import localized, t
 from bot.keyboards.main_menu import CART_BUTTONS
 from bot.services.cart import get_cart_items
-from bot.services.catalog import get_product
-from bot.services.recommendations import Recommendation, get_recommendations
-from bot.services.validation import format_money
+from bot.services.catalog import get_product, get_product_any
+from bot.handlers.catalog import render_product_card
+from bot.services.recommendations import get_recommendations, recommendation_text
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -36,18 +36,6 @@ def cart_text(items) -> str:
     return "\n".join(lines)
 
 
-def recommendation_text(recommendation: Recommendation) -> str:
-    """Блок «С этим часто берут»: заголовок и блюда с ценами."""
-    lines = [t("rec_together" if recommendation.by_rules else "rec_popular")]
-    for product in recommendation.products:
-        lines.append(t(
-            "rec_line",
-            name=html.escape(localized(product, "name")),
-            price=format_money(product.price),
-        ))
-    return "\n".join(lines)
-
-
 async def render_cart(cart: dict, items) -> tuple[str, object]:
     """Текст и кнопки корзины вместе с рекомендациями."""
     recommendation = await get_recommendations(cart, where="cart")
@@ -57,22 +45,6 @@ async def render_cart(cart: dict, items) -> tuple[str, object]:
         text += "\n\n" + recommendation_text(recommendation)
 
     return text, cart_keyboard(items, recommendation.products)
-
-
-async def render_recommendations(cart: dict, items) -> tuple[str, object, bool]:
-    """Сообщение после добавления товара: итог корзины и рекомендации.
-
-    Третье значение — есть ли что рекомендовать.
-    """
-    recommendation = await get_recommendations(cart, where="added")
-    count = sum(qty for _, qty in items)
-    total = sum(product.price * qty for product, qty in items)
-    text = t("rec_cart_summary", count=count, total=format_money(total))
-
-    if recommendation.products:
-        text += "\n\n" + recommendation_text(recommendation)
-
-    return text, recommendation_keyboard(recommendation.products), bool(recommendation.products)
 
 
 @router.message(Command("cart"))
@@ -161,26 +133,18 @@ async def change_quantity(
             text, keyboard = await render_cart(cart, items)
             await callback.message.edit_text(text, reply_markup=keyboard)
 
-    elif callback_data.where == "rec":
-        items = await get_cart_items(cart)
-        text, keyboard, _ = await render_recommendations(cart, items)
-        await callback.message.edit_text(text, reply_markup=keyboard)
-
     else:
-        product = await get_product(callback_data.id)
+        # Карточка блюда: подсказки «С этим часто берут» прямо в ней, отдельного сообщения нет.
+        # При клике по подсказке в карточке остаётся то же блюдо (callback_data.card)
+        product = await get_product_any(callback_data.card or callback_data.id)
 
         if product is not None:
-            await callback.message.edit_reply_markup(
-                reply_markup=product_keyboard(product, qty)
-            )
-
-        # Первое добавление блюда: подсказать, что к нему обычно берут.
-        # Только при первом, чтобы не присылать сообщение на каждое нажатие ➕
-        if callback_data.action == "add" and qty == 1:
-            items = await get_cart_items(cart)
-            text, keyboard, found = await render_recommendations(cart, items)
-            if found:
-                await callback.message.answer(text, reply_markup=keyboard)
+            text, keyboard = await render_product_card(product, cart)
+            try:
+                await callback.message.edit_text(text, reply_markup=keyboard)
+            except TelegramBadRequest as error:
+                if "message is not modified" not in str(error):
+                    raise
 
     await callback.answer()
 

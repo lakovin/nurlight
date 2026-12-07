@@ -9,7 +9,8 @@ from delivery.models import Product
 class CartCallback(CallbackData, prefix="cart"):
     action: str  # add, minus, rec (рекомендация), show, clear, checkout, noop
     id: int = 0
-    where: str = "card"  # card = карточка товара, cart = окно корзины, rec = сообщение с рекомендациями
+    where: str = "card"  # card = карточка товара, cart = окно корзины
+    card: int = 0  # для рекомендации в карточке: какое блюдо в ней показано
 
 
 def cart_keyboard(
@@ -30,17 +31,4 @@ def cart_keyboard(
     builder.button(text=t("btn_checkout"), callback_data=CartCallback(action="checkout"))
     builder.button(text=t("btn_clear"), callback_data=CartCallback(action="clear"))
     builder.adjust(*([3] * len(items)), *([1] * len(recommended)), 1)
-    return builder.as_markup()
-
-
-def recommendation_keyboard(recommended: list[Product]) -> InlineKeyboardMarkup:
-    """Кнопки под сообщением «С этим часто берут» после добавления товара."""
-    builder = InlineKeyboardBuilder()
-    for product in recommended:
-        builder.button(
-            text=t("btn_recommend", name=localized(product, "name")),
-            callback_data=CartCallback(action="rec", id=product.id, where="rec"),
-        )
-    builder.button(text=t("btn_open_cart"), callback_data=CartCallback(action="show"))
-    builder.adjust(1)
     return builder.as_markup()
