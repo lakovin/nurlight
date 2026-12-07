@@ -33,11 +33,17 @@ def product_card_text(product) -> str:
     return "\n\n".join(parts)
 
 
-async def render_product_card(product, cart: dict) -> tuple[str, object]:
-    """Карточка блюда. Если оно уже в корзине — с блоком «С этим часто берут»."""
+async def render_product_card(product, cart: dict, added=None) -> tuple[str, object]:
+    """Карточка блюда. Если оно уже в корзине — с блоком «С этим часто берут».
+
+    added — блюдо, которое клиент только что добавил по рекомендации: пишем об этом в карточке.
+    """
     qty = cart.get(str(product.id), 0)
     text = product_card_text(product)
     recommended = []
+
+    if added is not None:
+        text += "\n\n" + t("rec_added", name=html.escape(localized(added, "name")))
 
     if qty > 0 and product.is_available:
         recommendation = await get_recommendations(cart, where="card")

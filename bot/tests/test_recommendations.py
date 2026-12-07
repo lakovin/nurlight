@@ -13,6 +13,7 @@ from delivery.ml.synthetic import DATASET, MENU
 from delivery.models import Category, Order
 
 from bot.handlers.cart import change_quantity, render_cart
+from bot.handlers.catalog import render_product_card
 from bot.i18n import current_lang
 from bot.keyboards.cart import CartCallback
 from bot.services import recommendations as service
@@ -202,12 +203,12 @@ class BotRecommendationTests(RecommendationCase):
         self.assertIn("Принят", model.info["data"])
         self.assertIn("metrics", model.info)
 
-    async def test_cart_shows_rules_and_skips_unavailable(self):
+    async def test_card_shows_rules_and_skips_unavailable(self):
         await self.train_from_csv(
             [["Маргарита", "Кола", "Чай"]] * 20 + [["Маргарита", "Кола"]] * 20 + [["Большая"]] * 20
         )
         cart = {str(self.pizza.pk): 1}
-        text, keyboard = await render_cart(cart, await get_cart_items(cart))
+        text, keyboard = await render_product_card(self.pizza, cart)
 
         self.assertIn("С этим часто берут", text)
         self.assertIn("• Кола: 600 ₸", text)
@@ -227,23 +228,27 @@ class BotRecommendationTests(RecommendationCase):
         self.assertFalse(result.by_rules)
         self.assertEqual(result.products[0].pk, self.cola.pk)
 
-        cart = {str(self.pizza.pk): 1}
-        text, _ = await render_cart(cart, await get_cart_items(cart))
+        text, _ = await render_product_card(self.pizza, {str(self.pizza.pk): 1})
         self.assertIn("Популярное у наших клиентов", text)
 
     async def test_empty_history_and_empty_cart(self):
         self.assertEqual((await service.get_recommendations({})).products, [])
+        text, keyboard = await render_product_card(self.pizza, {str(self.pizza.pk): 1})
+        self.assertNotIn("💡", text)
+        self.assertNotIn("➕ ", [b.text[:2] for row in keyboard.inline_keyboard for b in row])
+
+    async def test_cart_has_no_suggestions(self):
+        await self.train_from_csv([["Маргарита", "Кола"]] * 40 + [["Большая"]] * 10)
         cart = {str(self.pizza.pk): 1}
         text, keyboard = await render_cart(cart, await get_cart_items(cart))
         self.assertNotIn("💡", text)
-        self.assertEqual(len([b for row in keyboard.inline_keyboard for b in row]), 5)
+        self.assertEqual(len([b for row in keyboard.inline_keyboard for b in row]), 5)  # ➖ товар ➕ оформить очистить
 
     async def test_block_is_translated(self):
         await self.train_from_csv([["Маргарита", "Кола"]] * 40 + [["Большая"]] * 10)
         token = current_lang.set("kk")
         try:
-            cart = {str(self.pizza.pk): 1}
-            text, _ = await render_cart(cart, await get_cart_items(cart))
+            text, _ = await render_product_card(self.pizza, {str(self.pizza.pk): 1})
         finally:
             current_lang.reset(token)
         self.assertIn("Мұнымен бірге жиі алады", text)
@@ -272,23 +277,12 @@ class ClickTests(RecommendationCase):
         await change_quantity(callback, data, state)
         return callback
 
-    async def test_click_in_cart_adds_and_redraws(self):
-        state = FakeState({str(self.pizza.pk): 1})
-
-        with self.assertLogs("bot.handlers.cart", "INFO") as logs:
-            callback = await self.press(state, "rec", self.cola, "cart")
-
-        self.assertEqual(state.data["cart"], {str(self.pizza.pk): 1, str(self.cola.pk): 1})
-        text = callback.message.edit_text.call_args.args[0]
-        self.assertIn("Кола: 1 × 600 = 600 ₸", text)
-        self.assertIn("Итого: 3500 ₸", text)
-        self.assertIn("event=rec_click", logs.output[0])
-
     async def test_card_shows_suggestions_without_extra_message(self):
         state = FakeState({})
 
         callback = await self.press(state, "add", self.pizza, "card")
         callback.message.answer.assert_not_called()  # отдельного сообщения нет
+        callback.answer.assert_called_once_with(None)  # обычное ➕ без уведомления
         text = callback.message.edit_text.call_args.args[0]
         keyboard = callback.message.edit_text.call_args.kwargs["reply_markup"]
         self.assertIn("<b>Маргарита</b>", text)  # та же карточка
@@ -314,6 +308,8 @@ class ClickTests(RecommendationCase):
         text = callback.message.edit_text.call_args.args[0]
         keyboard = callback.message.edit_text.call_args.kwargs["reply_markup"]
         self.assertIn("<b>Маргарита</b>", text)
+        self.assertIn("✅ Добавлено в корзину: Кола", text)  # понятно, что блюдо добавилось
         self.assertNotIn("• Кола", text)  # кола уже в корзине
+        callback.answer.assert_called_once_with("✅ Добавлено в корзину: Кола")
         self.assertIn("1 шт", [b.text for row in keyboard.inline_keyboard for b in row])  # количество пиццы
         self.assertIn("event=rec_click where=card", logs.output[0])

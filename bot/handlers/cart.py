@@ -13,7 +13,6 @@ from bot.keyboards.main_menu import CART_BUTTONS
 from bot.services.cart import get_cart_items
 from bot.services.catalog import get_product, get_product_any
 from bot.handlers.catalog import render_product_card
-from bot.services.recommendations import get_recommendations, recommendation_text
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -37,14 +36,8 @@ def cart_text(items) -> str:
 
 
 async def render_cart(cart: dict, items) -> tuple[str, object]:
-    """Текст и кнопки корзины вместе с рекомендациями."""
-    recommendation = await get_recommendations(cart, where="cart")
-    text = cart_text(items)
-
-    if recommendation.products:
-        text += "\n\n" + recommendation_text(recommendation)
-
-    return text, cart_keyboard(items, recommendation.products)
+    """Текст и кнопки корзины. Рекомендации показываются в карточке блюда, не здесь."""
+    return cart_text(items), cart_keyboard(items)
 
 
 @router.message(Command("cart"))
@@ -98,6 +91,8 @@ async def change_quantity(
         # Для CTR: клик по рекомендации (показы пишет bot/services/recommendations.py)
         logger.info("event=rec_click where=%s product=%s", callback_data.where, callback_data.id)
 
+    added = None  # блюдо, добавленное по рекомендации: о нём сообщаем клиенту
+
     if callback_data.action in ("add", "rec"):
         product = await get_product(callback_data.id)
 
@@ -109,6 +104,9 @@ async def change_quantity(
             return
 
         qty += 1
+
+        if callback_data.action == "rec":
+            added = product
 
     else:
         if qty == 0:
@@ -136,17 +134,18 @@ async def change_quantity(
     else:
         # Карточка блюда: подсказки «С этим часто берут» прямо в ней, отдельного сообщения нет.
         # При клике по подсказке в карточке остаётся то же блюдо (callback_data.card)
-        product = await get_product_any(callback_data.card or callback_data.id)
+        card = await get_product_any(callback_data.card or callback_data.id)
 
-        if product is not None:
-            text, keyboard = await render_product_card(product, cart)
+        if card is not None:
+            text, keyboard = await render_product_card(card, cart, added=added)
             try:
                 await callback.message.edit_text(text, reply_markup=keyboard)
             except TelegramBadRequest as error:
                 if "message is not modified" not in str(error):
                     raise
 
-    await callback.answer()
+    # После клика по рекомендации — короткое уведомление, что блюдо добавлено
+    await callback.answer(t("rec_added", name=localized(added, "name")) if added else None)
 
 
 @router.callback_query(CartCallback.filter(F.action == "clear"))
