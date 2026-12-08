@@ -40,7 +40,7 @@ def products_keyboard(products: list[Product]):
     return builder.as_markup()
 
 
-def product_keyboard(product: Product, qty: int = 0):
+def product_keyboard(product: Product, qty: int = 0, recommended: list[Product] = ()):
     # Недоступный товар: в корзину добавить нельзя, только вернуться назад
     if not product.is_available:
         builder = InlineKeyboardBuilder()
@@ -52,7 +52,13 @@ def product_keyboard(product: Product, qty: int = 0):
     builder.button(text="➖", callback_data=CartCallback(action="minus", id=product.id))
     builder.button(text=t("qty_pcs", qty=qty), callback_data=CartCallback(action="noop"))
     builder.button(text="➕", callback_data=CartCallback(action="add", id=product.id))
+    # «С этим часто берут»: кнопка кладёт блюдо в корзину, карточка остаётся открытой
+    for item in recommended:
+        builder.button(
+            text=t("btn_recommend", name=localized(item, "name")),
+            callback_data=CartCallback(action="rec", id=item.id, where="card", card=product.id),
+        )
     builder.button(text=t("btn_open_cart"), callback_data=CartCallback(action="show"))
-    builder.adjust(3, 1)
+    builder.adjust(3, *([1] * len(recommended)), 1)
     builder.button(text=t("btn_back"), callback_data=CategoryCallback(id=product.category_id))
     return builder.as_markup()

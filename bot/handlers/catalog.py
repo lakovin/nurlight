@@ -16,8 +16,42 @@ from bot.keyboards.catalog import (
 from bot.i18n import localized, t
 from bot.keyboards.main_menu import CATALOG_BUTTONS
 from bot.services.catalog import get_product_any, list_categories, list_products
+from bot.services.recommendations import get_recommendations, recommendation_text
 
 router = Router()
+
+
+def product_card_text(product) -> str:
+    parts = [f"<b>{html.escape(localized(product, 'name'))}</b>"]
+    description = localized(product, "description")
+    if description:
+        parts.append(html.escape(description))
+    parts.append(t("product_price", price=f"{product.price:.0f}"))
+    if not product.is_available:
+        # Недоступный товар показываем, но заказать его нельзя
+        parts.append(t("out_of_stock"))
+    return "\n\n".join(parts)
+
+
+async def render_product_card(product, cart: dict, added=None) -> tuple[str, object]:
+    """Карточка блюда. Если оно уже в корзине — с блоком «С этим часто берут».
+
+    added — блюдо, которое клиент только что добавил по рекомендации: пишем об этом в карточке.
+    """
+    qty = cart.get(str(product.id), 0)
+    text = product_card_text(product)
+    recommended = []
+
+    if added is not None:
+        text += "\n\n" + t("rec_added", name=html.escape(localized(added, "name")))
+
+    if qty > 0 and product.is_available:
+        recommendation = await get_recommendations(cart, where="card")
+        recommended = recommendation.products
+        if recommended:
+            text += "\n\n" + recommendation_text(recommendation)
+
+    return text, product_keyboard(product, qty, recommended)
 
 
 @router.message(Command("catalog"))
@@ -51,16 +85,7 @@ async def show_product(callback: CallbackQuery, callback_data: ProductCallback, 
     if product is None:
         await callback.answer(t("product_not_found"), show_alert=True)
         return
-    parts = [f"<b>{html.escape(localized(product, 'name'))}</b>"]
-    description = localized(product, "description")
-    if description:
-        parts.append(html.escape(description))
-    parts.append(t("product_price", price=f"{product.price:.0f}"))
-    if not product.is_available:
-        # Недоступный товар показываем, но заказать его нельзя
-        parts.append(t("out_of_stock"))
-    text = "\n\n".join(parts)
     data = await state.get_data()
-    qty = data.get("cart", {}).get(str(product.id), 0)
-    await callback.message.edit_text(text, reply_markup=product_keyboard(product, qty))
+    text, keyboard = await render_product_card(product, data.get("cart", {}))
+    await callback.message.edit_text(text, reply_markup=keyboard)
     await callback.answer()
