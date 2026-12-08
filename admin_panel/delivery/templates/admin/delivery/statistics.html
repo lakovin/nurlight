@@ -87,6 +87,29 @@
     {% endif %}
   </div>
 
+  <div class="stats-section">
+    <h2>{% translate "Прогноз заказов на 7 дней" %}</h2>
+    {% if forecast %}
+      <table>
+        <thead><tr><th>{% translate "День" %}</th><th></th><th class="num">{% translate "Заказов" %}</th><th class="num">{% translate "Пиковый час" %}</th></tr></thead>
+        <tbody>
+        {% for d in forecast.days %}
+          <tr>
+            <td>{{ d.day|date:"D, d.m" }}{% if d.holiday %} <span class="stats-empty">{% translate "(праздник)" %}</span>{% endif %}</td>
+            <td><div class="stats-meter"><span style="width: {{ d.height }}%"></span></div></td>
+            <td class="num">~{{ d.total }}</td>
+            <td class="num">{{ d.peak_hour }}:00 (~{{ d.peak_orders }})</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="stats-empty">{% blocktranslate with days=forecast.info.days %}ML-модель по дню недели, часу и праздникам, обучена на {{ days }} днях заказов.{% endblocktranslate %}
+        {% blocktranslate with model=forecast.info.metrics.model.mae_day baseline=forecast.info.metrics.baseline.mae_day %}Ошибка за день: ±{{ model }} заказа (прогноз «как на прошлой неделе»: ±{{ baseline }}).{% endblocktranslate %}</p>
+    {% else %}
+      <p class="stats-empty">{% translate "Модель прогноза не обучена: python manage.py train_forecast" %}</p>
+    {% endif %}
+  </div>
+
   <div class="stats-grid">
     <div class="stats-section">
       <h2>{% translate "По статусам" %}</h2>

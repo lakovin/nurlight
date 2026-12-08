@@ -432,3 +432,24 @@ msgstr ""
 #: templates/admin/base_site.html:8
 msgid "Django administration"
 msgstr ""
+
+msgid "Прогноз заказов на 7 дней"
+msgstr "Order forecast for 7 days"
+
+msgid "День"
+msgstr "Day"
+
+msgid "Пиковый час"
+msgstr "Peak hour"
+
+msgid "(праздник)"
+msgstr "(holiday)"
+
+msgid "ML-модель по дню недели, часу и праздникам, обучена на %(days)s днях заказов."
+msgstr "ML model by weekday, hour and holidays, trained on %(days)s days of orders."
+
+msgid "Ошибка за день: ±%(model)s заказа (прогноз «как на прошлой неделе»: ±%(baseline)s)."
+msgstr "Daily error: ±%(model)s orders (“same as last week” forecast: ±%(baseline)s)."
+
+msgid "Модель прогноза не обучена: python manage.py train_forecast"
+msgstr "Forecast model is not trained: python manage.py train_forecast"
