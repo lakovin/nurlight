@@ -1,10 +1,427 @@
 [
-  {"model": "delivery.category", "pk": 1, "fields": {"name": "Пицца", "sort_order": 1}},
-  {"model": "delivery.category", "pk": 2, "fields": {"name": "Напитки", "sort_order": 2}},
-  {"model": "delivery.product", "pk": 1, "fields": {"name": "Маргарита", "description": "Томатный соус, моцарелла, базилик", "price": "2900.00", "category": 1, "is_available": true}},
-  {"model": "delivery.product", "pk": 2, "fields": {"name": "Пепперони", "description": "Томатный соус, моцарелла, пепперони", "price": "3400.00", "category": 1, "is_available": true}},
-  {"model": "delivery.product", "pk": 3, "fields": {"name": "Айран 0,5 л", "description": "", "price": "450.00", "category": 2, "is_available": true}},
-  {"model": "delivery.product", "pk": 4, "fields": {"name": "Морс клюквенный", "description": "Домашний, 0,4 л", "price": "700.00", "category": 2, "is_available": true}},
-  {"model": "delivery.faq", "pk": 1, "fields": {"question": "Сколько стоит доставка?", "answer": "Доставка по городу — 500 ₸, от 10 000 ₸ бесплатно.", "language": "ru"}},
-  {"model": "delivery.faq", "pk": 2, "fields": {"question": "Как долго ждать заказ?", "answer": "Обычно 40–60 минут.", "language": "ru"}}
+{
+ "model": "delivery.category",
+ "pk": 1,
+ "fields": {
+  "name": "Пицца",
+  "name_kk": "Пицца",
+  "name_en": "Pizza",
+  "sort_order": 1
+ }
+},
+{
+ "model": "delivery.category",
+ "pk": 2,
+ "fields": {
+  "name": "Напитки",
+  "name_kk": "Сусындар",
+  "name_en": "Drinks",
+  "sort_order": 5
+ }
+},
+{
+ "model": "delivery.category",
+ "pk": 4,
+ "fields": {
+  "name": "Закуски",
+  "name_kk": "Тіскебасарлар",
+  "name_en": "Snacks",
+  "sort_order": 2
+ }
+},
+{
+ "model": "delivery.category",
+ "pk": 5,
+ "fields": {
+  "name": "Салаты",
+  "name_kk": "Салаттар",
+  "name_en": "Salads",
+  "sort_order": 3
+ }
+},
+{
+ "model": "delivery.category",
+ "pk": 6,
+ "fields": {
+  "name": "Десерты",
+  "name_kk": "Десерттер",
+  "name_en": "Desserts",
+  "sort_order": 4
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 1,
+ "fields": {
+  "name": "Маргарита",
+  "description": "Томатный соус, моцарелла, базилик",
+  "name_kk": "Маргарита",
+  "name_en": "Margherita",
+  "description_kk": "Қызанақ тұздығы, моцарелла, базилик",
+  "description_en": "Tomato sauce, mozzarella, basil",
+  "price": "2900.00",
+  "category": 1,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 2,
+ "fields": {
+  "name": "Пепперони",
+  "description": "Томатный соус, моцарелла, пепперони",
+  "name_kk": "Пепперони",
+  "name_en": "Pepperoni",
+  "description_kk": "Қызанақ тұздығы, моцарелла, пепперони",
+  "description_en": "Tomato sauce, mozzarella, pepperoni",
+  "price": "3400.00",
+  "category": 1,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 3,
+ "fields": {
+  "name": "Айран 0,5 л",
+  "description": "",
+  "name_kk": "Айран 0,5 л",
+  "name_en": "Ayran 0.5 l",
+  "description_kk": "",
+  "description_en": "",
+  "price": "450.00",
+  "category": 2,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 4,
+ "fields": {
+  "name": "Морс клюквенный",
+  "description": "Домашний, 0,4 л",
+  "name_kk": "Мүкжидек морсы",
+  "name_en": "Cranberry fruit drink",
+  "description_kk": "Үйде жасалған, 0,4 л",
+  "description_en": "Homemade, 0.4 l",
+  "price": "700.00",
+  "category": 2,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 5,
+ "fields": {
+  "name": "Четыре сыра",
+  "description": "Моцарелла, дорблю, пармезан, чеддер",
+  "name_kk": "Төрт ірімшік",
+  "name_en": "Four cheese",
+  "description_kk": "Моцарелла, дорблю, пармезан, чеддер",
+  "description_en": "Mozzarella, dor blue, parmesan, cheddar",
+  "price": "3600.00",
+  "category": 1,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 6,
+ "fields": {
+  "name": "Барбекю с курицей",
+  "description": "Курица, соус барбекю, красный лук, моцарелла",
+  "name_kk": "Тауық еті қосылған барбекю",
+  "name_en": "BBQ chicken",
+  "description_kk": "Тауық еті, барбекю соусы, қызыл пияз, моцарелла",
+  "description_en": "Chicken, BBQ sauce, red onion, mozzarella",
+  "price": "3500.00",
+  "category": 1,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 7,
+ "fields": {
+  "name": "Грибная",
+  "description": "Шампиньоны, моцарелла, сливочный соус",
+  "name_kk": "Саңырауқұлақ пиццасы",
+  "name_en": "Mushroom",
+  "description_kk": "Шампиньондар, моцарелла, кілегей соусы",
+  "description_en": "Champignons, mozzarella, cream sauce",
+  "price": "3200.00",
+  "category": 1,
+  "is_available": false
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 8,
+ "fields": {
+  "name": "Картофель фри",
+  "description": "150 г",
+  "name_kk": "Фри картобы",
+  "name_en": "French fries",
+  "description_kk": "150 г",
+  "description_en": "150 g",
+  "price": "900.00",
+  "category": 4,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 9,
+ "fields": {
+  "name": "Наггетсы, 6 шт.",
+  "description": "С соусом на выбор",
+  "name_kk": "Наггетстер, 6 дана",
+  "name_en": "Nuggets, 6 pcs",
+  "description_kk": "Таңдаған соуспен",
+  "description_en": "With a sauce of your choice",
+  "price": "1300.00",
+  "category": 4,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 10,
+ "fields": {
+  "name": "Луковые кольца",
+  "description": "8 шт.",
+  "name_kk": "Пияз сақиналары",
+  "name_en": "Onion rings",
+  "description_kk": "8 дана",
+  "description_en": "8 pcs",
+  "price": "1000.00",
+  "category": 4,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 11,
+ "fields": {
+  "name": "Цезарь с курицей",
+  "description": "Романо, курица, пармезан, гренки",
+  "name_kk": "Тауық еті қосылған Цезарь",
+  "name_en": "Chicken Caesar",
+  "description_kk": "Романо, тауық еті, пармезан, кептірілген нан",
+  "description_en": "Romaine, chicken, parmesan, croutons",
+  "price": "2200.00",
+  "category": 5,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 12,
+ "fields": {
+  "name": "Греческий",
+  "description": "Овощи, фета, оливки",
+  "name_kk": "Грек салаты",
+  "name_en": "Greek salad",
+  "description_kk": "Көкөністер, фета, зәйтүн",
+  "description_en": "Vegetables, feta, olives",
+  "price": "1900.00",
+  "category": 5,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 13,
+ "fields": {
+  "name": "Чизкейк",
+  "description": "Классический",
+  "name_kk": "Чизкейк",
+  "name_en": "Cheesecake",
+  "description_kk": "Классикалық",
+  "description_en": "Classic",
+  "price": "1500.00",
+  "category": 6,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 14,
+ "fields": {
+  "name": "Брауни",
+  "description": "Шоколадный",
+  "name_kk": "Брауни",
+  "name_en": "Brownie",
+  "description_kk": "Шоколадты",
+  "description_en": "Chocolate",
+  "price": "1200.00",
+  "category": 6,
+  "is_available": false
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 15,
+ "fields": {
+  "name": "Кола 0,5 л",
+  "description": "",
+  "name_kk": "Кола 0,5 л",
+  "name_en": "Cola 0.5 l",
+  "description_kk": "",
+  "description_en": "",
+  "price": "600.00",
+  "category": 2,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.product",
+ "pk": 16,
+ "fields": {
+  "name": "Вода без газа 0,5 л",
+  "description": "",
+  "name_kk": "Газсыз су 0,5 л",
+  "name_en": "Still water 0.5 l",
+  "description_kk": "",
+  "description_en": "",
+  "price": "350.00",
+  "category": 2,
+  "is_available": true
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 1,
+ "fields": {
+  "question": "Сколько стоит доставка?",
+  "answer": "Доставка по городу — 500 ₸, от 5 000 ₸ — бесплатно. Стоимость доставки уже входит в счёт.",
+  "language": "ru"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 2,
+ "fields": {
+  "question": "Как долго ждать заказ?",
+  "answer": "Обычно 40–60 минут.",
+  "language": "ru"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 3,
+ "fields": {
+  "question": "Как оплатить заказ?",
+  "answer": "Картой прямо в Telegram: после оформления бот пришлёт счёт, оплатить его можно не выходя из чата. Наличными курьеру оплата не принимается.",
+  "language": "ru"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 4,
+ "fields": {
+  "question": "Как отследить заказ?",
+  "answer": "В боте, в разделе «Мои заказы»: там состав и статус каждого заказа. О смене статуса бот пишет сам.",
+  "language": "ru"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 5,
+ "fields": {
+  "question": "Можно ли отменить или изменить заказ?",
+  "answer": "Пока заказ в статусе «Новый» и не оплачен, его можно отменить в «Мои заказы». Оплаченный или уже принятый заказ отменяет оператор — напишите нам.",
+  "language": "ru"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 6,
+ "fields": {
+  "question": "Жеткізу қанша тұрады?",
+  "answer": "Қала бойынша жеткізу — 500 ₸, 5 000 ₸-ден бастап — тегін. Жеткізу құны шотқа кіреді.",
+  "language": "kk"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 7,
+ "fields": {
+  "question": "Тапсырысты қанша күту керек?",
+  "answer": "Әдетте 40–60 минут.",
+  "language": "kk"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 8,
+ "fields": {
+  "question": "Тапсырысты қалай төлеймін?",
+  "answer": "Картамен тікелей Telegram-да: тапсырыс бергеннен кейін бот шот жібереді, оны чаттан шықпай төлеуге болады. Курьерге қолма-қол төлем қабылданбайды.",
+  "language": "kk"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 9,
+ "fields": {
+  "question": "Тапсырысты қалай бақылаймын?",
+  "answer": "Боттағы «Менің тапсырыстарым» бөлімінде: әр тапсырыстың құрамы мен мәртебесі бар. Мәртебе өзгергенде бот өзі хабарлайды.",
+  "language": "kk"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 10,
+ "fields": {
+  "question": "Тапсырысты болдырмауға немесе өзгертуге бола ма?",
+  "answer": "Тапсырыс «Жаңа» мәртебесінде тұрып, әлі төленбесе, оны «Менің тапсырыстарым» бөлімінде болдырмауға болады. Төленген немесе қабылданған тапсырысты оператор болдырмайды — бізге жазыңыз.",
+  "language": "kk"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 11,
+ "fields": {
+  "question": "How much is delivery?",
+  "answer": "Delivery across the city is 500 ₸, free from 5,000 ₸. It is already included in the bill.",
+  "language": "en"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 12,
+ "fields": {
+  "question": "How long will I wait?",
+  "answer": "Usually 40–60 minutes.",
+  "language": "en"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 13,
+ "fields": {
+  "question": "How do I pay?",
+  "answer": "By card right in Telegram: after checkout the bot sends a bill you can pay without leaving the chat. Cash to the courier is not accepted.",
+  "language": "en"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 14,
+ "fields": {
+  "question": "How do I track my order?",
+  "answer": "In the bot, under “My orders”: items and status of every order. The bot also messages you when the status changes.",
+  "language": "en"
+ }
+},
+{
+ "model": "delivery.faq",
+ "pk": 15,
+ "fields": {
+  "question": "Can I cancel or change my order?",
+  "answer": "While the order is “New” and unpaid you can cancel it in “My orders”. A paid or accepted order is cancelled by the operator — just message us.",
+  "language": "en"
+ }
+}
 ]
